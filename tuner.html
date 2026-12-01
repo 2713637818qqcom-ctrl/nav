@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>自定义乐器调音器 · 工具箱</title>
+<style>
+:root{
+  --bg:#f7f5f0;
+  --card:#ffffff;
+  --ink:#2c2825;
+  --ink-soft:#7a726c;
+  --accent:#b5654a;
+  --accent-deep:#9a5037;
+  --accent-soft:#f3e3dc;
+  --line:#e8e2d9;
+  --ok:#2e7d32;
+  --ok-soft:#e8f5e9;
+  --warn:#d97706;
+  --radius:16px;
+  --shadow:0 8px 28px rgba(60,48,40,.06);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  background:var(--bg);color:var(--ink);line-height:1.6;
+  min-height:100vh;padding:24px 18px 64px;
+}
+.container{max-width:820px;margin:0 auto}
+
+.topbar{
+  display:flex;align-items:center;justify-content:space-between;
+  margin-bottom:22px;flex-wrap:wrap;gap:10px;
+}
+.back-link{
+  text-decoration:none;color:var(--ink-soft);font-size:13.5px;
+  padding:6px 14px;border-radius:999px;border:1px solid var(--line);
+  background:var(--card);transition:.2s;
+}
+.back-link:hover{border-color:var(--accent);color:var(--accent)}
+.privacy-tag{
+  font-size:12px;color:var(--accent-deep);background:var(--accent-soft);
+  padding:4px 12px;border-radius:999px;
+}
+
+.header{text-align:center;margin-bottom:22px}
+.header h1{font-size:24px;font-weight:700;letter-spacing:.5px}
+.header p{font-size:13.5px;color:var(--ink-soft);margin-top:4px}
+
+.card{
+  background:var(--card);border:1px solid var(--line);
+  border-radius:var(--radius);padding:24px;box-shadow:var(--shadow);
+  margin-bottom:18px;
+}
+
+/* 顶部控制栏 */
+.top-controls{
+  display:grid;grid-template-columns:1.4fr 1fr;gap:14px;align-items:end;
+  margin-bottom:20px;
+}
+@media(max-width:600px){.top-controls{grid-template-columns:1fr}}
+.field label{display:block;font-size:12.5px;color:var(--ink-soft);margin-bottom:5px;font-weight:500}
+.field select,.field input[type="number"],.field input[type="text"]{
+  width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:10px;
+  font-size:14px;background:#fff;color:var(--ink);outline:none;
+}
+.field select:focus,.field input:focus{border-color:var(--accent)}
+
+.a4-row{display:flex;gap:6px;align-items:center}
+.a4-row input{flex:1;min-width:74px;text-align:center;font-weight:600}
+.chip-btn{
+  padding:7px 10px;border-radius:9px;border:1px solid var(--line);
+  background:#faf8f5;color:var(--ink-soft);font-size:12px;cursor:pointer;
+  transition:.15s;white-space:nowrap;
+}
+.chip-btn:hover,.chip-btn.active{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+
+/* 调音主表盘 */
+.tuner-stage{
+  text-align:center;padding:18px 12px 14px;border-radius:14px;
+  background:#fcfbf9;border:1px solid var(--line);
+  transition:border-color .25s,background .25s;
+}
+.tuner-stage.in-tune{
+  border-color:var(--ok);background:#f4fbf5;
+}
+.target-banner{
+  font-size:12.5px;color:var(--ink-soft);min-height:20px;margin-bottom:4px;
+}
+.note-display{
+  display:flex;align-items:baseline;justify-content:center;gap:4px;
+  margin:4px 0 2px;min-height:76px;
+}
+.note-name{
+  font-size:64px;font-weight:800;line-height:1;letter-spacing:-1px;
+  color:var(--ink);transition:color .15s;
+}
+.tuner-stage.in-tune .note-name{color:var(--ok)}
+.note-oct{font-size:24px;font-weight:600;color:var(--ink-soft)}
+.freq-readout{
+  font-size:14px;color:var(--ink-soft);font-variant-numeric:tabular-nums;
+  margin-bottom:14px;
+}
+.freq-readout b{color:var(--ink)}
+
+/* 音分仪表条 */
+.meter-wrap{max-width:520px;margin:0 auto 12px;padding:0 6px}
+.meter-scale{
+  display:flex;justify-content:space-between;font-size:11px;color:var(--ink-soft);
+  margin-bottom:6px;font-variant-numeric:tabular-nums;
+}
+.meter-track{
+  position:relative;height:20px;background:#efeae3;border-radius:999px;
+  overflow:visible;border:1px solid var(--line);
+}
+.meter-center-zone{
+  position:absolute;left:50%;top:-1px;bottom:-1px;width:8%;
+  transform:translateX(-50%);background:rgba(46,125,50,.18);
+  border-left:1px dashed rgba(46,125,50,.45);border-right:1px dashed rgba(46,125,50,.45);
+}
+.meter-center-line{
+  position:absolute;left:50%;top:-4px;bottom:-4px;width:2px;
+  transform:translateX(-50%);background:var(--ok);border-radius:2px;
+}
+.meter-needle{
+  position:absolute;top:50%;left:50%;width:14px;height:28px;
+  background:var(--accent);border-radius:7px;
+  transform:translate(-50%,-50%);
+  box-shadow:0 2px 8px rgba(0,0,0,.18);
+  transition:left .07s linear,background .15s;
+}
+.tuner-stage.in-tune .meter-needle{background:var(--ok)}
+.meter-needle.idle{opacity:.35;left:50%}
+
+.status-pill{
+  display:inline-block;margin-top:8px;padding:4px 14px;border-radius:999px;
+  font-size:13px;font-weight:600;background:#f0ebe4;color:var(--ink-soft);
+}
+.status-pill.ok{background:var(--ok-soft);color:var(--ok)}
+.status-pill.flat{background:#fff3e0;color:#c25e00}
+.status-pill.sharp{background:#fdecea;color:#b71c1c}
+
+/* 音量指示条 */
+.vol-wrap{
+  max-width:260px;margin:14px auto 0;display:flex;align-items:center;gap:8px;
+  font-size:11.5px;color:var(--ink-soft);
+}
+.vol-bar{flex:1;height:6px;background:var(--line);border-radius:99px;overflow:hidden}
+.vol-fill{height:100%;width:0%;background:var(--accent);transition:width .06s linear}
+
+/* 主按钮区 */
+.actions{margin-top:18px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.btn-primary{
+  padding:11px 28px;border-radius:999px;border:none;background:var(--accent);
+  color:#fff;font-size:14.5px;font-weight:600;cursor:pointer;transition:.2s;
+}
+.btn-primary:hover{background:var(--accent-deep);transform:translateY(-1px)}
+.btn-primary.listening{background:#c62828}
+.btn-primary.listening:hover{background:#9a1b1b}
+.btn-secondary{
+  padding:10px 18px;border-radius:999px;border:1px solid var(--line);
+  background:#fff;color:var(--ink);font-size:13.5px;font-weight:600;cursor:pointer;transition:.2s;
+}
+.btn-secondary:hover{border-color:var(--accent);color:var(--accent)}
+.btn-secondary.active{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-deep)}
+
+/* 琴弦选择器 */
+.strings-section{margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+.strings-header{
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;
+  margin-bottom:12px;
+}
+.strings-header h3{font-size:14px;font-weight:600}
+.mode-toggle{display:flex;gap:6px}
+
+.strings-grid{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:10px;
+}
+.string-btn{
+  position:relative;display:flex;flex-direction:column;align-items:center;
+  padding:10px 8px;border-radius:12px;border:1.5px solid var(--line);
+  background:#fcfbf9;cursor:pointer;transition:.15s;
+}
+.string-btn:hover{border-color:var(--accent)}
+.string-btn.active{
+  border-color:var(--accent);background:var(--accent-soft);
+}
+.string-btn.tuned{
+  border-color:var(--ok);background:var(--ok-soft);
+}
+.string-idx{font-size:11px;color:var(--ink-soft)}
+.string-note{font-size:19px;font-weight:700;color:var(--ink);line-height:1.2;margin:2px 0}
+.string-hz{font-size:11px;color:var(--ink-soft);font-variant-numeric:tabular-nums}
+.tone-mini{
+  margin-top:6px;font-size:11px;padding:2px 8px;border-radius:99px;
+  border:1px solid var(--line);background:#fff;color:var(--ink-soft);cursor:pointer;
+}
+.tone-mini:hover{border-color:var(--accent);color:var(--accent)}
+
+/* 自定义调弦编辑器 */
+.custom-header{
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;
+  margin-bottom:14px;
+}
+.custom-header h2{font-size:16px;font-weight:700}
+.custom-rows{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
+.custom-row{
+  display:grid;grid-template-columns:52px 1fr 1fr 110px 36px;gap:8px;align-items:center;
+  background:#faf8f5;padding:8px 10px;border-radius:10px;border:1px solid var(--line);
+}
+@media(max-width:600px){
+  .custom-row{grid-template-columns:44px 1fr 78px 92px 32px;gap:6px;padding:7px}
+}
+.custom-row span{font-size:12.5px;font-weight:600;color:var(--ink-soft)}
+.custom-row select,.custom-row input{
+  padding:6px 8px;border:1px solid var(--line);border-radius:8px;
+  font-size:13px;background:#fff;color:var(--ink);width:100%;
+}
+.icon-del{
+  border:none;background:transparent;color:#b71c1c;font-size:16px;
+  cursor:pointer;border-radius:8px;height:30px;
+}
+.icon-del:hover{background:#fdecea}
+
+.save-bar{
+  display:flex;gap:8px;flex-wrap:wrap;align-items:center;
+  padding-top:12px;border-top:1px solid var(--line);
+}
+.save-bar input{
+  flex:1;min-width:160px;padding:8px 12px;border:1px solid var(--line);
+  border-radius:10px;font-size:13.5px;outline:none;
+}
+.save-bar input:focus{border-color:var(--accent)}
+
+.saved-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.saved-chip{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:5px 12px;border-radius:999px;background:#faf8f5;
+  border:1px solid var(--line);font-size:12.5px;cursor:pointer;
+}
+.saved-chip:hover{border-color:var(--accent)}
+.saved-chip .del-x{color:#b71c1c;font-weight:700;padding-left:2px}
+
+.hint-tip{
+  font-size:12px;color:var(--ink-soft);background:#faf8f5;
+  padding:10px 14px;border-radius:10px;border:1px solid var(--line);
+  margin-top:14px;
+}
+.sens-row{
+  display:flex;align-items:center;justify-content:center;gap:10px;
+  margin-top:12px;font-size:12.5px;color:var(--ink-soft);flex-wrap:wrap;
+}
+.sens-row input[type="range"]{width:140px}
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="topbar">
+    <a href="/" class="back-link">← 返回导航首页</a>
+    <span class="privacy-tag">🎙️ 100% 本地麦克风实时分析 · YIN 乐器基频算法</span>
+  </div>
+
+  <header class="header">
+    <h1>自定义乐器调音器</h1>
+    <p>关闭浏览器通话降噪直采原始琴音 · 支持任意自定义弦序、自定义 Hz 与基准音发声</p>
+  </header>
+
+  <!-- ================= 主调音卡片 ================= -->
+  <section class="card">
+    <div class="top-controls">
+      <div class="field">
+        <label>调弦模式 / 预设方案</label>
+        <select id="presetSelect"></select>
+      </div>
+      <div class="field">
+        <label>基准音高 A4（Hz）</label>
+        <div class="a4-row">
+          <input type="number" id="a4Input" min="415" max="466" step="0.5" value="440">
+          <button type="button" class="chip-btn" data-a4="432">432</button>
+          <button type="button" class="chip-btn active" data-a4="440">440</button>
+          <button type="button" class="chip-btn" data-a4="442">442</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 调音表盘 -->
+    <div class="tuner-stage" id="tunerStage">
+      <div class="target-banner" id="targetBanner">点击下方「开启麦克风调音」开始收音</div>
+      <div class="note-display">
+        <span class="note-name" id="noteName">--</span>
+        <span class="note-oct" id="noteOct"></span>
+      </div>
+      <div class="freq-readout" id="freqReadout">实时频率：<b>0.00 Hz</b></div>
+
+      <div class="meter-wrap">
+        <div class="meter-scale">
+          <span>-50 ♭</span>
+          <span>-25</span>
+          <span>0 准</span>
+          <span>+25</span>
+          <span>+50 ♯</span>
+        </div>
+        <div class="meter-track">
+          <div class="meter-center-zone"></div>
+          <div class="meter-center-line"></div>
+          <div class="meter-needle idle" id="meterNeedle"></div>
+        </div>
+      </div>
+
+      <div class="status-pill" id="statusPill">等待拨弦...</div>
+
+      <div class="vol-wrap">
+        <span>收音电平</span>
+        <div class="vol-bar"><div class="vol-fill" id="volFill"></div></div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button type="button" class="btn-primary" id="toggleMicBtn">🎙️ 开启麦克风调音</button>
+      <button type="button" class="btn-secondary" id="playTargetBtn">🔊 试听基准音</button>
+    </div>
+
+    <div class="sens-row">
+      <span>抗环境噪底阈值：</span>
+      <input type="range" id="gateSlider" min="5" max="45" value="14">
+      <span id="gateVal">标准 (0.014)</span>
+    </div>
+
+    <!-- 琴弦面板（非十二平均律时显示） -->
+    <div class="strings-section" id="stringsSection" style="display:none">
+      <div class="strings-header">
+        <h3 id="stringsTitle">当前调弦（点击弦位可手动锁定，点 🔊 听参考音）</h3>
+        <div class="mode-toggle">
+          <button type="button" class="chip-btn active" id="autoSnapBtn">自动识别弦位</button>
+          <button type="button" class="chip-btn" id="manualLockBtn">手动锁定单弦</button>
+        </div>
+      </div>
+      <div class="strings-grid" id="stringsGrid"></div>
+    </div>
+  </section>
+
+  <!-- ================= 自定义调弦编辑器 ================= -->
+  <section class="card">
+    <div class="custom-header">
+      <h2>🛠️ 自定义调弦配置（免费保存多套方案）</h2>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="chip-btn" id="addStringBtn">+ 增加一根弦</button>
+        <button type="button" class="chip-btn" id="applyCustomBtn" style="border-color:var(--accent);color:var(--accent);font-weight:600">应用当前自定义</button>
+      </div>
+    </div>
+
+    <div class="custom-rows" id="customRows"></div>
+
+    <div class="save-bar">
+      <input type="text" id="customNameInput" placeholder="给这套调弦起个名字（如：我的特殊指弹调弦）">
+      <button type="button" class="btn-secondary" id="savePresetBtn">💾 保存到本地</button>
+    </div>
+
+    <div class="saved-list" id="savedList"></div>
+
+    <div class="hint-tip">
+      💡 <b>精准调音小贴士</b>：调音时请将手机/麦克风尽量靠近琴箱音孔，<b>单音轻拨并让琴弦自然延音</b>；如果房间里有风扇或空调底噪，可适当向右调高上方的「抗环境噪底阈值」。每个弦位既可选标准音名+八度，也可以直接手填精确的 <b>Hz 频率</b>（如特殊微分音或古琴/民族乐器定音）。
+    </div>
+  </section>
+</div>
+
+<script>
+/* ================= 基础音高与乐理工具 ================= */
+const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const STORAGE_KEY_PRESETS = "ournav_tuner_custom_presets_v1";
+const STORAGE_KEY_A4 = "ournav_tuner_a4_v1";
+
+let A4 = parseFloat(localStorage.getItem(STORAGE_KEY_A4)) || 440;
+
+function midiToFreq(midi, a4 = A4) {
+  return a4 * Math.pow(2, (midi - 69) / 12);
+}
+function freqToMidi(freq, a4 = A4) {
+  return 69 + 12 * Math.log2(freq / a4);
+}
+function noteToMidi(noteStr) {
+  const m = String(noteStr).trim().match(/^([A-Ga-g])([#b]?)(-?\d)$/);
+  if (!m) return 69;
+  const baseMap = { C:0, D:2, E:4, F:5, G:7, A:9, B:11 };
+  let semitone = baseMap[m[1].toUpperCase()];
+  if (m[2] === "#") semitone += 1;
+  if (m[2] === "b") semitone -= 1;
+  const oct = parseInt(m[3], 10);
+  return (oct + 1) * 12 + semitone;
+}
+function midiToNoteParts(midi) {
+  const rounded = Math.round(midi);
+  const idx = ((rounded % 12) + 12) % 12;
+  const oct = Math.floor(rounded / 12) - 1;
+  return { name: NOTE_NAMES[idx], oct, full: NOTE_NAMES[idx] + oct };
+}
+function centsBetween(freq, targetFreq) {
+  return 1200 * Math.log2(freq / targetFreq);
+}
+
+/* ================= 内置预设调弦 ================= */
+const BUILTIN_PRESETS = [
+  { id: "chromatic", name: "十二平均律 · 全音域自动识别（通用/钢琴/吉他）", strings: [] },
+  { id: "guitar_std", name: "吉他 · 标准调弦 (E A D G B E)", strings: ["E2","A2","D3","G3","B3","E4"] },
+  { id: "guitar_dropd", name: "吉他 · Drop D (D A D G B E)", strings: ["D2","A2","D3","G3","B3","E4"] },
+  { id: "guitar_halfdown", name: "吉他 · 降半音 (D# G# C# F# A# D#)", strings: ["D#2","G#2","C#3","F#3","A#3","D#4"] },
+  { id: "guitar_dadgad", name: "吉他 · DADGAD 指弹 (D A D G A D)", strings: ["D2","A2","D3","G3","A3","D4"] },
+  { id: "guitar_openg", name: "吉他 · Open G (D G D G B D)", strings: ["D2","G2","D3","G3","B3","D4"] },
+  { id: "guitar_opend", name: "吉他 · Open D (D A D F# A D)", strings: ["D2","A2","D3","F#3","A3","D4"] },
+  { id: "guitar_facgce", name: "吉他 · 美式指弹 (F A C G C E)", strings: ["F2","A2","C3","G3","C4","E4"] },
+  { id: "ukulele_std", name: "尤克里里 · 标准 C 调 (G C E A)", strings: ["G4","C4","E4","A4"] },
+  { id: "bass_4", name: "贝斯 · 4 弦标准 (E A D G)", strings: ["E1","A1","D2","G2"] },
+  { id: "violin_std", name: "小提琴 · 标准 (G D A E)", strings: ["G3","D4","A4","E5"] }
+];
+
+function loadSavedPresets() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(STORAGE_KEY_PRESETS) || "[]");
+    return Array.isArray(arr) ? arr : [];
+  } catch (e) { return []; }
+}
+function saveCustomPresets(list) {
+  localStorage.setItem(STORAGE_KEY_PRESETS, JSON.stringify(list));
+}
+
+/* ================= 状态变量 ================= */
+let savedPresets = loadSavedPresets();
+let activeStrings = []; // [{ label, note, customHz }]
+let activePresetId = "guitar_std";
+let lockManual = false;
+let selectedStringIdx = 0;
+
+// 自定义编辑器草稿
+let draftStrings = [
+  { note: "D2", customHz: "" },
+  { note: "A2", customHz: "" },
+  { note: "D3", customHz: "" },
+  { note: "G3", customHz: "" },
+  { note: "A3", customHz: "" },
+  { note: "D4", customHz: "" }
+];
+
+/* ================= 渲染预设下拉与弦位 ================= */
+const presetSelect = document.getElementById("presetSelect");
+const stringsSection = document.getElementById("stringsSection");
+const stringsGrid = document.getElementById("stringsGrid");
+const a4Input = document.getElementById("a4Input");
+
+function getStringTargetFreq(s) {
+  if (s.customHz && !isNaN(parseFloat(s.customHz)) && parseFloat(s.customHz) > 20) {
+    return parseFloat(s.customHz);
+  }
+  return midiToFreq(noteToMidi(s.note), A4);
+}
+function getStringDisplayLabel(s) {
+  if (s.customHz && !isNaN(parseFloat(s.customHz)) && parseFloat(s.customHz) > 20) {
+    return parseFloat(s.customHz).toFixed(1) + "Hz";
+  }
+  return s.note;
+}
+
+function rebuildPresetSelect() {
+  presetSelect.innerHTML = "";
+  const g1 = document.createElement("optgroup");
+  g1.label = "内置常用乐器预设";
+  BUILTIN_PRESETS.forEach(p => {
+    const opt = document.createElement("option");
+    opt.value = p.id;
+    opt.textContent = p.name;
+    g1.appendChild(opt);
+  });
+  presetSelect.appendChild(g1);
+
+  if (savedPresets.length > 0) {
+    const g2 = document.createElement("optgroup");
+    g2.label = "我保存的自定义调弦";
+    savedPresets.forEach(p => {
+      const opt = document.createElement("option");
+      opt.value = p.id;
+      opt.textContent = "★ " + p.name;
+      g2.appendChild(opt);
+    });
+    presetSelect.appendChild(g2);
+  }
+
+  const g3 = document.createElement("optgroup");
+  g3.label = "临时编辑";
+  const optCustom = document.createElement("option");
+  optCustom.value = "__live_custom__";
+  optCustom.textContent = "🛠️ 当前下方自定义配置";
+  g3.appendChild(optCustom);
+  presetSelect.appendChild(g3);
+
+  presetSelect.value = activePresetId;
+}
+
+function applyPresetById(id) {
+  activePresetId = id;
+  if (id === "chromatic") {
+    activeStrings = [];
+  } else if (id === "__live_custom__") {
+    activeStrings = draftStrings.map(s => ({ note: s.note, customHz: s.customHz }));
+  } else {
+    const found = BUILTIN_PRESETS.find(p => p.id === id) || savedPresets.find(p => p.id === id);
+    if (found) {
+      activeStrings = found.strings.map(s =>
+        typeof s === "string" ? { note: s, customHz: "" } : { note: s.note, customHz: s.customHz || "" }
+      );
+      if (activeStrings.length > 0) {
+        draftStrings = activeStrings.map(s => ({ ...s }));
+        renderCustomEditor();
+      }
+    }
+  }
+  selectedStringIdx = 0;
+  renderStringsGrid();
+  updateIdleBanner();
+}
+
+function renderStringsGrid() {
+  if (activeStrings.length === 0) {
+    stringsSection.style.display = "none";
+    return;
+  }
+  stringsSection.style.display = "block";
+  stringsGrid.innerHTML = "";
+  // 习惯上吉他 6 弦在最左或 1 弦在最右：按数组顺序展示（低音到高音，标注第 N 弦）
+  const total = activeStrings.length;
+  activeStrings.forEach((s, idx) => {
+    const freq = getStringTargetFreq(s);
+    const btn = document.createElement("div");
+    btn.className = "string-btn" + (idx === selectedStringIdx ? " active" : "");
+    btn.dataset.idx = idx;
+    const stringNumber = total - idx; // 6弦 -> 1弦
+    btn.innerHTML = `
+      <span class="string-idx">第 ${stringNumber} 弦</span>
+      <span class="string-note">${getStringDisplayLabel(s)}</span>
+      <span class="string-hz">${freq.toFixed(2)} Hz</span>
+      <button type="button" class="tone-mini" data-play="${idx}">🔊 听音</button>
+    `;
+    btn.onclick = e => {
+      if (e.target.dataset.play !== undefined) {
+        e.stopPropagation();
+        playReferenceTone(getStringTargetFreq(activeStrings[idx]));
+        return;
+      }
+      selectedStringIdx = idx;
+      lockManual = true;
+      updateLockButtons();
+      highlightActiveString(idx, false);
+      updateIdleBanner();
+    };
+    stringsGrid.appendChild(btn);
+  });
+}
+
+function highlightActiveString(idx, isTuned) {
+  stringsGrid.querySelectorAll(".string-btn").forEach((el, i) => {
+    el.classList.toggle("active", i === idx);
+    if (i === idx && isTuned) el.classList.add("tuned");
+  });
+}
+
+function updateLockButtons() {
+  document.getElementById("autoSnapBtn").classList.toggle("active", !lockManual);
+  document.getElementById("manualLockBtn").classList.toggle("active", lockManual);
+}
+
+function updateIdleBanner() {
+  const banner = document.getElementById("targetBanner");
+  if (!isListening) {
+    banner.textContent = "点击下方「开启麦克风调音」开始收音";
+    return;
+  }
+  if (activeStrings.length === 0) {
+    banner.textContent = `十二平均律自动识别 · 基准 A4 = ${A4} Hz`;
+  } else if (lockManual) {
+    const s = activeStrings[selectedStringIdx];
+    const num = activeStrings.length - selectedStringIdx;
+    banner.textContent = `已锁定：第 ${num} 弦 · 目标 ${getStringDisplayLabel(s)} (${getStringTargetFreq(s).toFixed(2)} Hz)`;
+  } else {
+    banner.textContent = `自动匹配最近琴弦 · 基准 A4 = ${A4} Hz`;
+  }
+}
+
+/* ================= 自定义调弦编辑器 ================= */
+function renderCustomEditor() {
+  const wrap = document.getElementById("customRows");
+  wrap.innerHTML = "";
+  const total = draftStrings.length;
+  draftStrings.forEach((s, idx) => {
+    const m = s.note.match(/^([A-G]#?)(-?\d)$/) || ["", "E", "2"];
+    const curNote = m[1], curOct = m[2];
+    const row = document.createElement("div");
+    row.className = "custom-row";
+
+    const noteOpts = NOTE_NAMES.map(n => `<option value="${n}" ${n===curNote?"selected":""}>${n}</option>`).join("");
+    const octOpts = [1,2,3,4,5,6].map(o => `<option value="${o}" ${String(o)===curOct?"selected":""}>第 ${o} 八度</option>`).join("");
+
+    row.innerHTML = `
+      <span>第 ${total - idx} 弦</span>
+      <select class="c-note">${noteOpts}</select>
+      <select class="c-oct">${octOpts}</select>
+      <input type="number" class="c-hz" step="0.1" min="25" max="2000" placeholder="可选:直接填Hz" value="${s.customHz || ""}">
+      <button type="button" class="icon-del" title="删除此弦">✕</button>
+    `;
+
+    const selN = row.querySelector(".c-note");
+    const selO = row.querySelector(".c-oct");
+    const inpHz = row.querySelector(".c-hz");
+    const sync = () => {
+      draftStrings[idx].note = selN.value + selO.value;
+      draftStrings[idx].customHz = inpHz.value.trim();
+      if (activePresetId === "__live_custom__") {
+        activeStrings = draftStrings.map(x => ({ ...x }));
+        renderStringsGrid();
+      }
+    };
+    selN.onchange = sync;
+    selO.onchange = sync;
+    inpHz.oninput = sync;
+    row.querySelector(".icon-del").onclick = () => {
+      if (draftStrings.length <= 1) return alert("至少保留 1 根弦");
+      draftStrings.splice(idx, 1);
+      renderCustomEditor();
+      if (activePresetId === "__live_custom__") applyPresetById("__live_custom__");
+    };
+    wrap.appendChild(row);
+  });
+}
+
+function renderSavedChips() {
+  const list = document.getElementById("savedList");
+  list.innerHTML = "";
+  savedPresets.forEach(p => {
+    const chip = document.createElement("div");
+    chip.className = "saved-chip";
+    chip.innerHTML = `<span>★ ${p.name}</span><span class="del-x" title="删除">×</span>`;
+    chip.onclick = e => {
+      if (e.target.classList.contains("del-x")) {
+        savedPresets = savedPresets.filter(x => x.id !== p.id);
+        saveCustomPresets(savedPresets);
+        if (activePresetId === p.id) activePresetId = "guitar_std";
+        rebuildPresetSelect();
+        renderSavedChips();
+        applyPresetById(activePresetId);
+        return;
+      }
+      activePresetId = p.id;
+      presetSelect.value = p.id;
+      applyPresetById(p.id);
+    };
+    list.appendChild(chip);
+  });
+}
+
+document.getElementById("addStringBtn").onclick = () => {
+  if (draftStrings.length >= 12) return alert("最多支持 12 根弦");
+  draftStrings.push({ note: "E4", customHz: "" });
+  renderCustomEditor();
+};
+document.getElementById("applyCustomBtn").onclick = () => {
+  activePresetId = "__live_custom__";
+  presetSelect.value = "__live_custom__";
+  applyPresetById("__live_custom__");
+};
+document.getElementById("savePresetBtn").onclick = () => {
+  const name = document.getElementById("customNameInput").value.trim();
+  if (!name) return alert("请先输入自定义调弦名称");
+  const id = "custom_" + Date.now();
+  savedPresets.push({
+    id,
+    name,
+    strings: draftStrings.map(s => ({ note: s.note, customHz: s.customHz || "" }))
+  });
+  saveCustomPresets(savedPresets);
+  document.getElementById("customNameInput").value = "";
+  activePresetId = id;
+  rebuildPresetSelect();
+  renderSavedChips();
+  applyPresetById(id);
+};
+
+/* ================= A4 基准校准 ================= */
+function setA4(val) {
+  const num = parseFloat(val);
+  if (isNaN(num) || num < 415 || num > 466) return;
+  A4 = num;
+  a4Input.value = A4;
+  localStorage.setItem(STORAGE_KEY_A4, String(A4));
+  document.querySelectorAll("[data-a4]").forEach(b => {
+    b.classList.toggle("active", parseFloat(b.dataset.a4) === A4);
+  });
+  renderStringsGrid();
+  updateIdleBanner();
+}
+a4Input.onchange = () => setA4(a4Input.value);
+document.querySelectorAll("[data-a4]").forEach(b => {
+  b.onclick = () => setA4(b.dataset.a4);
+});
+
+presetSelect.onchange = () => applyPresetById(presetSelect.value);
+document.getElementById("autoSnapBtn").onclick = () => { lockManual = false; updateLockButtons(); updateIdleBanner(); };
+document.getElementById("manualLockBtn").onclick = () => { lockManual = true; updateLockButtons(); updateIdleBanner(); };
+
+/* ================= 基准音发声器（温暖拨弦音色） ================= */
+let toneCtx = null;
+function playReferenceTone(freq) {
+  try {
+    if (!toneCtx) toneCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (toneCtx.state === "suspended") toneCtx.resume();
+    const now = toneCtx.currentTime;
+    const osc1 = toneCtx.createOscillator();
+    const osc2 = toneCtx.createOscillator();
+    const gain = toneCtx.createGain();
+    const filter = toneCtx.createBiquadFilter();
+
+    osc1.type = "triangle";
+    osc1.frequency.setValueAtTime(freq, now);
+    osc2.type = "sine";
+    osc2.frequency.setValueAtTime(freq * 2, now);
+
+    const g2 = toneCtx.createGain();
+    g2.gain.setValueAtTime(0.18, now);
+
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(Math.min(freq * 6, 4000), now);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.32, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + 2.0);
+
+    osc1.connect(filter);
+    osc2.connect(g2);
+    g2.connect(filter);
+    filter.connect(gain);
+    gain.connect(toneCtx.destination);
+
+    osc1.start(now);
+    osc2.start(now);
+    osc1.stop(now + 2.05);
+    osc2.stop(now + 2.05);
+  } catch (e) {}
+}
+
+document.getElementById("playTargetBtn").onclick = () => {
+  if (activeStrings.length > 0) {
+    playReferenceTone(getStringTargetFreq(activeStrings[selectedStringIdx]));
+  } else {
+    playReferenceTone(A4);
+  }
+};
+
+/* ================= YIN 高精度乐器基频检测算法 ================= */
+let rmsGate = 0.014;
+const gateSlider = document.getElementById("gateSlider");
+gateSlider.oninput = () => {
+  rmsGate = Number(gateSlider.value) / 1000;
+  const label = rmsGate < 0.012 ? "高灵敏" : (rmsGate > 0.025 ? "强抗噪" : "标准");
+  document.getElementById("gateVal").textContent = `${label} (${rmsGate.toFixed(3)})`;
+};
+
+function detectPitchYIN(buf, sampleRate) {
+  const halfLen = Math.floor(buf.length / 2);
+  // 1. 计算 RMS 音量，过滤环境底噪
+  let sumSq = 0;
+  for (let i = 0; i < buf.length; i++) sumSq += buf[i] * buf[i];
+  const rms = Math.sqrt(sumSq / buf.length);
+  if (rms < rmsGate) return { freq: -1, rms };
+
+  // 2. 差分函数 d(tau)
+  const yinBuf = new Float32Array(halfLen);
+  const minTau = Math.max(2, Math.floor(sampleRate / 1500)); // 最高检测到 1500Hz
+  const maxTau = Math.min(halfLen - 1, Math.floor(sampleRate / 38)); // 最低检测到 38Hz (贝斯低音)
+
+  for (let tau = 1; tau < maxTau; tau++) {
+    let diff = 0;
+    for (let i = 0; i < halfLen; i++) {
+      const delta = buf[i] - buf[i + tau];
+      diff += delta * delta;
+    }
+    yinBuf[tau] = diff;
+  }
+
+  // 3. 累积均值归一化差分 CMNDF
+  yinBuf[0] = 1;
+  let runningSum = 0;
+  for (let tau = 1; tau < maxTau; tau++) {
+    runningSum += yinBuf[tau];
+    yinBuf[tau] = runningSum > 0 ? (yinBuf[tau] * tau) / runningSum : 1;
+  }
+
+  // 4. 绝对阈值搜索（0.15 为乐器防八度误判黄金阈值）
+  const threshold = 0.15;
+  let tauEstimate = -1;
+  for (let tau = minTau; tau < maxTau; tau++) {
+    if (yinBuf[tau] < threshold) {
+      while (tau + 1 < maxTau && yinBuf[tau + 1] < yinBuf[tau]) tau++;
+      tauEstimate = tau;
+      break;
+    }
+  }
+  if (tauEstimate === -1) return { freq: -1, rms };
+
+  // 5. 抛物线插值获得亚采样级精度
+  let betterTau = tauEstimate;
+  if (tauEstimate > 1 && tauEstimate < maxTau - 1) {
+    const s0 = yinBuf[tauEstimate - 1];
+    const s1 = yinBuf[tauEstimate];
+    const s2 = yinBuf[tauEstimate + 1];
+    const denom = 2 * (2 * s1 - s2 - s0);
+    if (Math.abs(denom) > 1e-8) {
+      betterTau = tauEstimate + (s2 - s0) / denom;
+    }
+  }
+  return { freq: sampleRate / betterTau, rms };
+}
+
+/* ================= 麦克风采集与实时渲染循环 ================= */
+let audioCtx = null;
+let micStream = null;
+let analyser = null;
+let audioBuf = null;
+let rafId = null;
+let isListening = false;
+
+let freqHistory = [];
+let smoothCents = 0;
+let lastDetectTime = 0;
+
+const toggleMicBtn = document.getElementById("toggleMicBtn");
+const tunerStage = document.getElementById("tunerStage");
+const noteNameEl = document.getElementById("noteName");
+const noteOctEl = document.getElementById("noteOct");
+const freqReadoutEl = document.getElementById("freqReadout");
+const meterNeedle = document.getElementById("meterNeedle");
+const statusPill = document.getElementById("statusPill");
+const volFill = document.getElementById("volFill");
+
+async function startMic() {
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false
+      }
+    });
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") await audioCtx.resume();
+
+    const src = audioCtx.createMediaStreamSource(micStream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 4096;
+    analyser.smoothingTimeConstant = 0;
+    src.connect(analyser);
+
+    audioBuf = new Float32Array(analyser.fftSize);
+    isListening = true;
+    freqHistory = [];
+    toggleMicBtn.textContent = "⏹️ 停止调音";
+    toggleMicBtn.classList.add("listening");
+    updateIdleBanner();
+    loop();
+  } catch (err) {
+    alert("无法开启麦克风：" + (err.message || "请检查浏览器麦克风权限"));
+  }
+}
+
+function stopMic() {
+  isListening = false;
+  if (rafId) cancelAnimationFrame(rafId);
+  if (micStream) micStream.getTracks().forEach(t => t.stop());
+  if (audioCtx) { try { audioCtx.close(); } catch (e) {} }
+  micStream = null; audioCtx = null; analyser = null;
+  toggleMicBtn.textContent = "🎙️ 开启麦克风调音";
+  toggleMicBtn.classList.remove("listening");
+  tunerStage.classList.remove("in-tune");
+  meterNeedle.classList.add("idle");
+  meterNeedle.style.left = "50%";
+  volFill.style.width = "0%";
+  statusPill.className = "status-pill";
+  statusPill.textContent = "已停止收音";
+  updateIdleBanner();
+}
+
+toggleMicBtn.onclick = () => (isListening ? stopMic() : startMic());
+
+function loop() {
+  if (!isListening || !analyser) return;
+  analyser.getFloatTimeDomainData(audioBuf);
+
+  const { freq, rms } = detectPitchYIN(audioBuf, audioCtx.sampleRate);
+  // 音量条显示
+  const volPct = Math.min(100, Math.round(rms * 550));
+  volFill.style.width = volPct + "%";
+
+  const now = performance.now();
+  if (freq > 35 && freq < 1600) {
+    lastDetectTime = now;
+    // 5 帧中值滤波去除偶发杂音跳变
+    freqHistory.push(freq);
+    if (freqHistory.length > 5) freqHistory.shift();
+    const sorted = [...freqHistory].sort((a, b) => a - b);
+    const stableFreq = sorted[Math.floor(sorted.length / 2)];
+
+    updateTunerUI(stableFreq);
+  } else if (now - lastDetectTime > 900) {
+    // 静音超过 0.9 秒后回中待机
+    freqHistory = [];
+    tunerStage.classList.remove("in-tune");
+    meterNeedle.classList.add("idle");
+    statusPill.className = "status-pill";
+    statusPill.textContent = "请拨动琴弦...";
+  }
+
+  rafId = requestAnimationFrame(loop);
+}
+
+function updateTunerUI(freq) {
+  let targetFreq = 0;
+  let dispName = "";
+  let dispOct = "";
+  let bannerText = "";
+
+  if (activeStrings.length === 0) {
+    // 十二平均律自动模式
+    const midiFloat = freqToMidi(freq, A4);
+    const nearestMidi = Math.round(midiFloat);
+    targetFreq = midiToFreq(nearestMidi, A4);
+    const parts = midiToNoteParts(nearestMidi);
+    dispName = parts.name;
+    dispOct = String(parts.oct);
+    bannerText = `十二平均律 · 目标 ${parts.full} (${targetFreq.toFixed(2)} Hz)`;
+  } else {
+    // 预设或自定义弦位模式
+    let idx = selectedStringIdx;
+    if (!lockManual) {
+      // 自动寻找距离当前频率音分最接近的一根弦
+      let minAbsCents = Infinity;
+      activeStrings.forEach((s, i) => {
+        const c = Math.abs(centsBetween(freq, getStringTargetFreq(s)));
+        if (c < minAbsCents) { minAbsCents = c; idx = i; }
+      });
+      selectedStringIdx = idx;
+    }
+    const targetStr = activeStrings[idx];
+    targetFreq = getStringTargetFreq(targetStr);
+    const num = activeStrings.length - idx;
+    const lbl = getStringDisplayLabel(targetStr);
+    if (targetStr.customHz) {
+      dispName = parseFloat(targetStr.customHz).toFixed(1);
+      dispOct = "Hz";
+    } else {
+      const m = targetStr.note.match(/^([A-G]#?)(-?\d)$/) || ["", lbl, ""];
+      dispName = m[1];
+      dispOct = m[2];
+    }
+    bannerText = `第 ${num} 弦 · 目标 ${lbl} (${targetFreq.toFixed(2)} Hz)`;
+  }
+
+  const rawCents = centsBetween(freq, targetFreq);
+  // 指针平滑阻尼
+  smoothCents = smoothCents * 0.55 + rawCents * 0.45;
+  const clamped = Math.max(-50, Math.min(50, smoothCents));
+  const pct = 50 + clamped; // -50 -> 0%, 0 -> 50%, +50 -> 100%
+
+  const isInTune = Math.abs(rawCents) <= 2.5;
+  tunerStage.classList.toggle("in-tune", isInTune);
+  meterNeedle.classList.remove("idle");
+  meterNeedle.style.left = pct.toFixed(1) + "%";
+
+  noteNameEl.textContent = dispName;
+  noteOctEl.textContent = dispOct;
+  document.getElementById("targetBanner").textContent = bannerText;
+  freqReadoutEl.innerHTML = `实时频率：<b>${freq.toFixed(2)} Hz</b> · 偏差：<b>${rawCents >= 0 ? "+" : ""}${rawCents.toFixed(1)} 音分</b>`;
+
+  if (isInTune) {
+    statusPill.className = "status-pill ok";
+    statusPill.textContent = "✓ 音准完美！";
+  } else if (rawCents < -2.5) {
+    statusPill.className = "status-pill flat";
+    statusPill.textContent = rawCents < -30 ? "♭ 偏低较多 · 请拧紧琴弦" : "♭ 略偏低 · 微微拧紧";
+  } else {
+    statusPill.className = "status-pill sharp";
+    statusPill.textContent = rawCents > 30 ? "♯ 偏高较多 · 请放松琴弦" : "♯ 略偏高 · 微微放松";
+  }
+
+  if (activeStrings.length > 0) {
+    highlightActiveString(selectedStringIdx, isInTune);
+  }
+}
+
+/* ================= 初始化 ================= */
+setA4(A4);
+rebuildPresetSelect();
+renderCustomEditor();
+renderSavedChips();
+applyPresetById("guitar_std");
+</script>
+</body>
+</html>
