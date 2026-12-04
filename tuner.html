@@ -81,8 +81,11 @@ body{
   background:#fcfbf9;border:1px solid var(--line);
   transition:border-color .25s,background .25s;
 }
+.tuner-stage.near-tune{
+  border-color:rgba(46,125,50,.45);background:#f8fdf8;
+}
 .tuner-stage.in-tune{
-  border-color:var(--ok);background:#f4fbf5;
+  border-color:var(--ok);background:#f1faf2;
 }
 .target-banner{
   font-size:12.5px;color:var(--ink-soft);min-height:20px;margin-bottom:4px;
@@ -95,7 +98,8 @@ body{
   font-size:64px;font-weight:800;line-height:1;letter-spacing:-1px;
   color:var(--ink);transition:color .15s;
 }
-.tuner-stage.in-tune .note-name{color:var(--ok)}
+.tuner-stage.in-tune .note-name,
+.tuner-stage.near-tune .note-name{color:var(--ok)}
 .note-oct{font-size:24px;font-weight:600;color:var(--ink-soft)}
 .freq-readout{
   font-size:14px;color:var(--ink-soft);font-variant-numeric:tabular-nums;
@@ -114,7 +118,7 @@ body{
   overflow:visible;border:1px solid var(--line);
 }
 .meter-center-zone{
-  position:absolute;left:50%;top:-1px;bottom:-1px;width:8%;
+  position:absolute;left:50%;top:-1px;bottom:-1px;width:5%;
   transform:translateX(-50%);background:rgba(46,125,50,.18);
   border-left:1px dashed rgba(46,125,50,.45);border-right:1px dashed rgba(46,125,50,.45);
 }
@@ -122,14 +126,17 @@ body{
   position:absolute;left:50%;top:-4px;bottom:-4px;width:2px;
   transform:translateX(-50%);background:var(--ok);border-radius:2px;
 }
+/* 移除 left 的 CSS transition，由 JS 60fps 阻尼循环统一驱动，消除双重滞后 */
 .meter-needle{
   position:absolute;top:50%;left:50%;width:14px;height:28px;
   background:var(--accent);border-radius:7px;
   transform:translate(-50%,-50%);
   box-shadow:0 2px 8px rgba(0,0,0,.18);
-  transition:left .07s linear,background .15s;
+  transition:background .15s,opacity .2s;
+  will-change:left;
 }
-.tuner-stage.in-tune .meter-needle{background:var(--ok)}
+.tuner-stage.in-tune .meter-needle,
+.tuner-stage.near-tune .meter-needle{background:var(--ok)}
 .meter-needle.idle{opacity:.35;left:50%}
 
 .status-pill{
@@ -258,12 +265,12 @@ body{
 <div class="container">
   <div class="topbar">
     <a href="/" class="back-link">← 返回导航首页</a>
-    <span class="privacy-tag">🎙️ 100% 本地麦克风实时分析 · YIN 乐器基频算法</span>
+    <span class="privacy-tag">🎙️ 本地麦克风实时分析 · 带通滤波 + 增强型 YIN 算法</span>
   </div>
 
   <header class="header">
     <h1>自定义乐器调音器</h1>
-    <p>关闭浏览器通话降噪直采原始琴音 · 支持任意自定义弦序、自定义 Hz 与基准音发声</p>
+    <p>关闭通话降噪直采原始琴音 · 自动过滤拨弦瞬态与泛音干扰 · 支持自定义弦序与 Hz</p>
   </header>
 
   <!-- ================= 主调音卡片 ================= -->
@@ -323,14 +330,14 @@ body{
 
     <div class="sens-row">
       <span>抗环境噪底阈值：</span>
-      <input type="range" id="gateSlider" min="5" max="45" value="14">
-      <span id="gateVal">标准 (0.014)</span>
+      <input type="range" id="gateSlider" min="1" max="30" value="4">
+      <span id="gateVal">标准 (0.004)</span>
     </div>
 
     <!-- 琴弦面板（非十二平均律时显示） -->
     <div class="strings-section" id="stringsSection" style="display:none">
       <div class="strings-header">
-        <h3 id="stringsTitle">当前调弦（点击弦位可手动锁定，点 🔊 听参考音）</h3>
+        <h3 id="stringsTitle">当前调弦（点击弦位可手动锁定并收窄抗干扰频段）</h3>
         <div class="mode-toggle">
           <button type="button" class="chip-btn active" id="autoSnapBtn">自动识别弦位</button>
           <button type="button" class="chip-btn" id="manualLockBtn">手动锁定单弦</button>
@@ -360,7 +367,7 @@ body{
     <div class="saved-list" id="savedList"></div>
 
     <div class="hint-tip">
-      💡 <b>精准调音小贴士</b>：调音时请将手机/麦克风尽量靠近琴箱音孔，<b>单音轻拨并让琴弦自然延音</b>；如果房间里有风扇或空调底噪，可适当向右调高上方的「抗环境噪底阈值」。每个弦位既可选标准音名+八度，也可以直接手填精确的 <b>Hz 频率</b>（如特殊微分音或古琴/民族乐器定音）。
+      💡 <b>精准调音小贴士</b>：单音自然拨响后，请以<b>延音稳定后的指针位置</b>为准（程序会自动跳过拨弦瞬间的偏高音头）。调音时尽量遵循<b>“先松后紧，由低向高拧到准”</b>，并保持在绿区稳定 0.35 秒以上再确认。遇到低音弦泛音较强的琴，直接点击对应弦位进入「手动锁定单弦」模式会更稳。
     </div>
   </section>
 </div>
@@ -426,12 +433,11 @@ function saveCustomPresets(list) {
 
 /* ================= 状态变量 ================= */
 let savedPresets = loadSavedPresets();
-let activeStrings = []; // [{ label, note, customHz }]
+let activeStrings = [];
 let activePresetId = "guitar_std";
 let lockManual = false;
 let selectedStringIdx = 0;
 
-// 自定义编辑器草稿
 let draftStrings = [
   { note: "D2", customHz: "" },
   { note: "A2", customHz: "" },
@@ -514,7 +520,9 @@ function applyPresetById(id) {
     }
   }
   selectedStringIdx = 0;
+  resetTrackingState();
   renderStringsGrid();
+  updateAudioFilters();
   updateIdleBanner();
 }
 
@@ -525,14 +533,13 @@ function renderStringsGrid() {
   }
   stringsSection.style.display = "block";
   stringsGrid.innerHTML = "";
-  // 习惯上吉他 6 弦在最左或 1 弦在最右：按数组顺序展示（低音到高音，标注第 N 弦）
   const total = activeStrings.length;
   activeStrings.forEach((s, idx) => {
     const freq = getStringTargetFreq(s);
     const btn = document.createElement("div");
     btn.className = "string-btn" + (idx === selectedStringIdx ? " active" : "");
     btn.dataset.idx = idx;
-    const stringNumber = total - idx; // 6弦 -> 1弦
+    const stringNumber = total - idx;
     btn.innerHTML = `
       <span class="string-idx">第 ${stringNumber} 弦</span>
       <span class="string-note">${getStringDisplayLabel(s)}</span>
@@ -547,18 +554,22 @@ function renderStringsGrid() {
       }
       selectedStringIdx = idx;
       lockManual = true;
+      resetTrackingState();
       updateLockButtons();
-      highlightActiveString(idx, false);
+      highlightActiveString(idx, null);
+      updateAudioFilters();
       updateIdleBanner();
     };
     stringsGrid.appendChild(btn);
   });
 }
 
-function highlightActiveString(idx, isTuned) {
+// tunedState: true -> 标记已准, false -> 移除已准, null -> 保持原状态
+function highlightActiveString(idx, tunedState) {
   stringsGrid.querySelectorAll(".string-btn").forEach((el, i) => {
     el.classList.toggle("active", i === idx);
-    if (i === idx && isTuned) el.classList.add("tuned");
+    if (i === idx && tunedState === true) el.classList.add("tuned");
+    if (i === idx && tunedState === false) el.classList.remove("tuned");
   });
 }
 
@@ -615,6 +626,7 @@ function renderCustomEditor() {
       if (activePresetId === "__live_custom__") {
         activeStrings = draftStrings.map(x => ({ ...x }));
         renderStringsGrid();
+        updateAudioFilters();
       }
     };
     selN.onchange = sync;
@@ -693,6 +705,7 @@ function setA4(val) {
     b.classList.toggle("active", parseFloat(b.dataset.a4) === A4);
   });
   renderStringsGrid();
+  updateAudioFilters();
   updateIdleBanner();
 }
 a4Input.onchange = () => setA4(a4Input.value);
@@ -701,10 +714,22 @@ document.querySelectorAll("[data-a4]").forEach(b => {
 });
 
 presetSelect.onchange = () => applyPresetById(presetSelect.value);
-document.getElementById("autoSnapBtn").onclick = () => { lockManual = false; updateLockButtons(); updateIdleBanner(); };
-document.getElementById("manualLockBtn").onclick = () => { lockManual = true; updateLockButtons(); updateIdleBanner(); };
+document.getElementById("autoSnapBtn").onclick = () => {
+  lockManual = false;
+  resetTrackingState();
+  updateLockButtons();
+  updateAudioFilters();
+  updateIdleBanner();
+};
+document.getElementById("manualLockBtn").onclick = () => {
+  lockManual = true;
+  resetTrackingState();
+  updateLockButtons();
+  updateAudioFilters();
+  updateIdleBanner();
+};
 
-/* ================= 基准音发声器（温暖拨弦音色） ================= */
+/* ================= 基准音发声器 ================= */
 let toneCtx = null;
 function playReferenceTone(freq) {
   try {
@@ -752,82 +777,150 @@ document.getElementById("playTargetBtn").onclick = () => {
   }
 };
 
-/* ================= YIN 高精度乐器基频检测算法 ================= */
-let rmsGate = 0.014;
+/* ================= 增强型 YIN 基频检测算法 ================= */
+let rmsGate = 0.004;
 const gateSlider = document.getElementById("gateSlider");
-gateSlider.oninput = () => {
+function updateGateLabel() {
   rmsGate = Number(gateSlider.value) / 1000;
-  const label = rmsGate < 0.012 ? "高灵敏" : (rmsGate > 0.025 ? "强抗噪" : "标准");
+  const label = rmsGate <= 0.003 ? "高灵敏" : (rmsGate >= 0.012 ? "强抗噪" : "标准");
   document.getElementById("gateVal").textContent = `${label} (${rmsGate.toFixed(3)})`;
-};
+}
+gateSlider.oninput = updateGateLabel;
 
-function detectPitchYIN(buf, sampleRate) {
-  const halfLen = Math.floor(buf.length / 2);
-  // 1. 计算 RMS 音量，过滤环境底噪
+// 复用 YIN 缓冲区，避免每帧重复分配内存触发 GC
+let yinBuf = null;
+
+function getSearchFreqBounds() {
+  if (activeStrings.length > 0 && lockManual) {
+    const target = getStringTargetFreq(activeStrings[selectedStringIdx]);
+    // 锁弦模式：限定在目标音 -9 ~ +8 半音内，彻底隔绝八度/泛音误判
+    return {
+      minFreq: Math.max(32, target * Math.pow(2, -9 / 12)),
+      maxFreq: Math.min(1800, target * Math.pow(2, 8 / 12))
+    };
+  }
+  if (activeStrings.length > 0) {
+    const freqs = activeStrings.map(getStringTargetFreq);
+    const minF = Math.min(...freqs);
+    const maxF = Math.max(...freqs);
+    return {
+      minFreq: Math.max(32, minF * Math.pow(2, -6 / 12)),
+      maxFreq: Math.min(1800, maxF * Math.pow(2, 6 / 12))
+    };
+  }
+  return { minFreq: 35, maxFreq: 1500 };
+}
+
+function detectPitchYIN(buf, sampleRate, minFreq, maxFreq) {
+  const halfLen = buf.length >> 1;
+
+  // 1. 计算 RMS 音量（保留延音段）
   let sumSq = 0;
-  for (let i = 0; i < buf.length; i++) sumSq += buf[i] * buf[i];
+  for (let i = 0; i < buf.length; i++) {
+    const v = buf[i];
+    sumSq += v * v;
+  }
   const rms = Math.sqrt(sumSq / buf.length);
-  if (rms < rmsGate) return { freq: -1, rms };
+  if (rms < rmsGate) return { freq: -1, rms, clarity: 0 };
 
-  // 2. 差分函数 d(tau)
-  const yinBuf = new Float32Array(halfLen);
-  const minTau = Math.max(2, Math.floor(sampleRate / 1500)); // 最高检测到 1500Hz
-  const maxTau = Math.min(halfLen - 1, Math.floor(sampleRate / 38)); // 最低检测到 38Hz (贝斯低音)
+  const minTau = Math.max(2, Math.floor(sampleRate / maxFreq));
+  const maxTau = Math.min(halfLen - 2, Math.ceil(sampleRate / minFreq));
+  if (minTau >= maxTau) return { freq: -1, rms, clarity: 0 };
 
-  for (let tau = 1; tau < maxTau; tau++) {
+  if (!yinBuf || yinBuf.length < halfLen) {
+    yinBuf = new Float32Array(halfLen);
+  }
+
+  // 2. 差分函数 + 累积均值归一化差分 CMNDF
+  yinBuf[0] = 1;
+  let runningSum = 0;
+  for (let tau = 1; tau <= maxTau; tau++) {
     let diff = 0;
     for (let i = 0; i < halfLen; i++) {
       const delta = buf[i] - buf[i + tau];
       diff += delta * delta;
     }
-    yinBuf[tau] = diff;
+    runningSum += diff;
+    yinBuf[tau] = runningSum > 0 ? (diff * tau) / runningSum : 1;
   }
 
-  // 3. 累积均值归一化差分 CMNDF
-  yinBuf[0] = 1;
-  let runningSum = 0;
-  for (let tau = 1; tau < maxTau; tau++) {
-    runningSum += yinBuf[tau];
-    yinBuf[tau] = runningSum > 0 ? (yinBuf[tau] * tau) / runningSum : 1;
-  }
-
-  // 4. 绝对阈值搜索（0.15 为乐器防八度误判黄金阈值）
-  const threshold = 0.15;
+  // 3. 收紧绝对阈值至 0.10，用周期性过滤非乐音环境噪声
+  const threshold = 0.10;
   let tauEstimate = -1;
   for (let tau = minTau; tau < maxTau; tau++) {
     if (yinBuf[tau] < threshold) {
-      while (tau + 1 < maxTau && yinBuf[tau + 1] < yinBuf[tau]) tau++;
+      while (tau + 1 < maxTau && yinBuf[tau + 1] < yinBuf[tau]) {
+        tau++;
+      }
       tauEstimate = tau;
       break;
     }
   }
-  if (tauEstimate === -1) return { freq: -1, rms };
+  if (tauEstimate === -1) return { freq: -1, rms, clarity: 0 };
+
+  // 4. 防 2 倍/3 倍泛音截胡：若更长周期存在明显更深的谷值，说明当前为高次泛音
+  for (const mult of [2, 3]) {
+    const cand = tauEstimate * mult;
+    if (cand + 2 < maxTau) {
+      let best = cand;
+      for (let t = cand - 2; t <= cand + 2; t++) {
+        if (yinBuf[t] < yinBuf[best]) best = t;
+      }
+      if (yinBuf[best] < yinBuf[tauEstimate] * 0.65) {
+        tauEstimate = best;
+        break;
+      }
+    }
+  }
 
   // 5. 抛物线插值获得亚采样级精度
   let betterTau = tauEstimate;
-  if (tauEstimate > 1 && tauEstimate < maxTau - 1) {
+  if (tauEstimate > 1 && tauEstimate < maxTau) {
     const s0 = yinBuf[tauEstimate - 1];
     const s1 = yinBuf[tauEstimate];
     const s2 = yinBuf[tauEstimate + 1];
     const denom = 2 * (2 * s1 - s2 - s0);
     if (Math.abs(denom) > 1e-8) {
-      betterTau = tauEstimate + (s2 - s0) / denom;
+      const shift = (s2 - s0) / denom;
+      if (Math.abs(shift) <= 1) {
+        betterTau = tauEstimate + shift;
+      }
     }
   }
-  return { freq: sampleRate / betterTau, rms };
+
+  return {
+    freq: sampleRate / betterTau,
+    rms,
+    clarity: 1 - yinBuf[tauEstimate]
+  };
 }
 
-/* ================= 麦克风采集与实时渲染循环 ================= */
+/* ================= 麦克风采集、带通滤波与实时渲染 ================= */
 let audioCtx = null;
 let micStream = null;
+let highpassFilter = null;
+let lowpassFilter = null;
 let analyser = null;
 let audioBuf = null;
 let rafId = null;
 let isListening = false;
 
+// 音高追踪与平滑状态
+const DETECT_INTERVAL_MS = 35;  // 约 28Hz 采样计算，降低主线程负载
+const IN_TUNE_CENTS = 2.5;      // ±2.5 音分准音区
+const IN_TUNE_HOLD_MS = 350;    // 连续稳音 350ms 才确认调准
+
+let lastDetectTick = 0;
+let lastFrameTime = 0;
+let lastValidPitchTime = 0;
+let prevRms = 0;
+let ignoreUntil = 0;
+
 let freqHistory = [];
-let smoothCents = 0;
-let lastDetectTime = 0;
+let pendingJumpFreq = null;
+let latestTarget = null;        // { key, dispName, dispOct, bannerText, targetFreq, stringIdx, stableFreq, rawCents }
+let smoothDisplayCents = null;
+let inTuneStartTime = 0;
 
 const toggleMicBtn = document.getElementById("toggleMicBtn");
 const tunerStage = document.getElementById("tunerStage");
@@ -837,6 +930,26 @@ const freqReadoutEl = document.getElementById("freqReadout");
 const meterNeedle = document.getElementById("meterNeedle");
 const statusPill = document.getElementById("statusPill");
 const volFill = document.getElementById("volFill");
+
+function resetTrackingState() {
+  freqHistory = [];
+  pendingJumpFreq = null;
+  latestTarget = null;
+  smoothDisplayCents = null;
+  inTuneStartTime = 0;
+  tunerStage.classList.remove("in-tune", "near-tune");
+}
+
+function updateAudioFilters() {
+  if (!audioCtx || !highpassFilter || !lowpassFilter) return;
+  const { minFreq, maxFreq } = getSearchFreqBounds();
+  const now = audioCtx.currentTime;
+  // 高通略低于搜索下限以保护基频，低通留足二次谐波余量同时压制高频拨弦噪声
+  const hpFreq = Math.max(28, minFreq * 0.85);
+  const lpFreq = Math.min(2600, Math.max(maxFreq * 1.8, 500));
+  highpassFilter.frequency.setTargetAtTime(hpFreq, now, 0.03);
+  lowpassFilter.frequency.setTargetAtTime(lpFreq, now, 0.03);
+}
 
 async function startMic() {
   try {
@@ -851,18 +964,41 @@ async function startMic() {
     if (audioCtx.state === "suspended") await audioCtx.resume();
 
     const src = audioCtx.createMediaStreamSource(micStream);
+
+    highpassFilter = audioCtx.createBiquadFilter();
+    highpassFilter.type = "highpass";
+    highpassFilter.Q.value = 0.707;
+
+    lowpassFilter = audioCtx.createBiquadFilter();
+    lowpassFilter.type = "lowpass";
+    lowpassFilter.Q.value = 0.707;
+
     analyser = audioCtx.createAnalyser();
     analyser.fftSize = 4096;
     analyser.smoothingTimeConstant = 0;
-    src.connect(analyser);
+
+    // 信号链路：麦克风 -> 高通 -> 低通 -> 分析器
+    src.connect(highpassFilter);
+    highpassFilter.connect(lowpassFilter);
+    lowpassFilter.connect(analyser);
 
     audioBuf = new Float32Array(analyser.fftSize);
+    yinBuf = new Float32Array(analyser.fftSize >> 1);
     isListening = true;
-    freqHistory = [];
+    prevRms = 0;
+    ignoreUntil = 0;
+    lastDetectTick = 0;
+    lastFrameTime = performance.now();
+    lastValidPitchTime = 0;
+    resetTrackingState();
+    updateAudioFilters();
+
     toggleMicBtn.textContent = "⏹️ 停止调音";
     toggleMicBtn.classList.add("listening");
+    statusPill.className = "status-pill";
+    statusPill.textContent = "请拨动琴弦...";
     updateIdleBanner();
-    loop();
+    loop(performance.now());
   } catch (err) {
     alert("无法开启麦克风：" + (err.message || "请检查浏览器麦克风权限"));
   }
@@ -873,10 +1009,15 @@ function stopMic() {
   if (rafId) cancelAnimationFrame(rafId);
   if (micStream) micStream.getTracks().forEach(t => t.stop());
   if (audioCtx) { try { audioCtx.close(); } catch (e) {} }
-  micStream = null; audioCtx = null; analyser = null;
+  micStream = null;
+  audioCtx = null;
+  highpassFilter = null;
+  lowpassFilter = null;
+  analyser = null;
+
+  resetTrackingState();
   toggleMicBtn.textContent = "🎙️ 开启麦克风调音";
   toggleMicBtn.classList.remove("listening");
-  tunerStage.classList.remove("in-tune");
   meterNeedle.classList.add("idle");
   meterNeedle.style.left = "50%";
   volFill.style.width = "0%";
@@ -887,112 +1028,221 @@ function stopMic() {
 
 toggleMicBtn.onclick = () => (isListening ? stopMic() : startMic());
 
-function loop() {
-  if (!isListening || !analyser) return;
-  analyser.getFloatTimeDomainData(audioBuf);
+function resolveTarget(stableFreq) {
+  if (activeStrings.length === 0) {
+    const midiFloat = freqToMidi(stableFreq, A4);
+    const nearestMidi = Math.round(midiFloat);
+    const targetFreq = midiToFreq(nearestMidi, A4);
+    const parts = midiToNoteParts(nearestMidi);
+    return {
+      key: "note_" + nearestMidi,
+      dispName: parts.name,
+      dispOct: String(parts.oct),
+      bannerText: `十二平均律 · 目标 ${parts.full} (${targetFreq.toFixed(2)} Hz)`,
+      targetFreq,
+      stringIdx: -1,
+      stableFreq,
+      rawCents: centsBetween(stableFreq, targetFreq)
+    };
+  }
 
-  const { freq, rms } = detectPitchYIN(audioBuf, audioCtx.sampleRate);
-  // 音量条显示
-  const volPct = Math.min(100, Math.round(rms * 550));
+  let idx = selectedStringIdx;
+  if (!lockManual) {
+    let minAbsCents = Infinity;
+    activeStrings.forEach((s, i) => {
+      const c = Math.abs(centsBetween(stableFreq, getStringTargetFreq(s)));
+      if (c < minAbsCents) {
+        minAbsCents = c;
+        idx = i;
+      }
+    });
+    selectedStringIdx = idx;
+  }
+
+  const targetStr = activeStrings[idx];
+  const targetFreq = getStringTargetFreq(targetStr);
+  const num = activeStrings.length - idx;
+  const lbl = getStringDisplayLabel(targetStr);
+  let dispName = "";
+  let dispOct = "";
+  if (targetStr.customHz && !isNaN(parseFloat(targetStr.customHz))) {
+    dispName = parseFloat(targetStr.customHz).toFixed(1);
+    dispOct = "Hz";
+  } else {
+    const m = targetStr.note.match(/^([A-G]#?)(-?\d)$/) || ["", lbl, ""];
+    dispName = m[1];
+    dispOct = m[2];
+  }
+
+  return {
+    key: "str_" + idx,
+    dispName,
+    dispOct,
+    bannerText: `第 ${num} 弦 · 目标 ${lbl} (${targetFreq.toFixed(2)} Hz)`,
+    targetFreq,
+    stringIdx: idx,
+    stableFreq,
+    rawCents: centsBetween(stableFreq, targetFreq)
+  };
+}
+
+function processAudioFrame(now) {
+  analyser.getFloatTimeDomainData(audioBuf);
+  const { minFreq, maxFreq } = getSearchFreqBounds();
+  const { freq, rms } = detectPitchYIN(audioBuf, audioCtx.sampleRate, minFreq, maxFreq);
+
+  // 非线性映射让延音电平也清晰可见
+  const volPct = Math.min(100, Math.round(Math.sqrt(rms) * 230));
   volFill.style.width = volPct + "%";
 
-  const now = performance.now();
-  if (freq > 35 && freq < 1600) {
-    lastDetectTime = now;
-    // 5 帧中值滤波去除偶发杂音跳变
-    freqHistory.push(freq);
-    if (freqHistory.length > 5) freqHistory.shift();
-    const sorted = [...freqHistory].sort((a, b) => a - b);
-    const stableFreq = sorted[Math.floor(sorted.length / 2)];
-
-    updateTunerUI(stableFreq);
-  } else if (now - lastDetectTime > 900) {
-    // 静音超过 0.9 秒后回中待机
+  // 检测剧烈拨弦起振：跳过前 90ms 偏高的瞬态音头
+  if (now > ignoreUntil + 140 && rms > prevRms * 2.2 && rms > rmsGate * 2.5) {
+    ignoreUntil = now + 90;
     freqHistory = [];
-    tunerStage.classList.remove("in-tune");
+    pendingJumpFreq = null;
+    inTuneStartTime = 0;
+  }
+  prevRms = rms;
+
+  if (now < ignoreUntil) return;
+
+  if (freq > 30 && freq < 1850) {
+    if (freqHistory.length > 0) {
+      const sortedPrev = [...freqHistory].sort((a, b) => a - b);
+      const medPrev = sortedPrev[sortedPrev.length >> 1];
+      const jumpCents = Math.abs(centsBetween(freq, medPrev));
+
+      if (jumpCents > 100) {
+        // 连续 2 帧一致才确认是切弦，单帧大跳直接当毛刺丢弃
+        if (pendingJumpFreq !== null && Math.abs(centsBetween(freq, pendingJumpFreq)) < 45) {
+          freqHistory = [pendingJumpFreq, freq];
+          pendingJumpFreq = null;
+          smoothDisplayCents = null;
+          inTuneStartTime = 0;
+        } else {
+          pendingJumpFreq = freq;
+          return;
+        }
+      } else {
+        pendingJumpFreq = null;
+        freqHistory.push(freq);
+        if (freqHistory.length > 5) freqHistory.shift();
+      }
+    } else {
+      freqHistory.push(freq);
+    }
+
+    // 至少凑够 3 帧且帧间极差稳定才上屏，过滤拨弦杂乱音头
+    if (freqHistory.length >= 3) {
+      const sorted = [...freqHistory].sort((a, b) => a - b);
+      const spreadCents = sorted.length >= 4
+        ? Math.abs(centsBetween(sorted[sorted.length - 2], sorted[1]))
+        : Math.abs(centsBetween(sorted[sorted.length - 1], sorted[0]));
+
+      if (spreadCents < 32) {
+        let stableFreq;
+        if (sorted.length === 5) {
+          stableFreq = (sorted[1] + sorted[2] + sorted[3]) / 3;
+        } else if (sorted.length === 4) {
+          stableFreq = (sorted[1] + sorted[2]) / 2;
+        } else {
+          stableFreq = sorted[1];
+        }
+
+        const nextTarget = resolveTarget(stableFreq);
+        // 切换了音名或弦位时立即重置阻尼起点，不把上一弦残留偏差带过来
+        if (!latestTarget || latestTarget.key !== nextTarget.key) {
+          smoothDisplayCents = nextTarget.rawCents;
+          inTuneStartTime = 0;
+        }
+        latestTarget = nextTarget;
+        lastValidPitchTime = now;
+      }
+    }
+  } else if (now - lastValidPitchTime > 850) {
+    resetTrackingState();
     meterNeedle.classList.add("idle");
+    meterNeedle.style.left = "50%";
     statusPill.className = "status-pill";
     statusPill.textContent = "请拨动琴弦...";
   }
+}
+
+function renderSmoothUI(now, dt) {
+  if (!latestTarget) return;
+
+  // 帧率无关的指数阻尼平滑（约 95ms 时间常数），丝滑不颤抖
+  const alpha = 1 - Math.exp(-dt / 95);
+  if (smoothDisplayCents === null) {
+    smoothDisplayCents = latestTarget.rawCents;
+  } else {
+    smoothDisplayCents += (latestTarget.rawCents - smoothDisplayCents) * alpha;
+  }
+
+  // 指针位置基于平滑值限幅到 [-50, +50]
+  const clamped = Math.max(-50, Math.min(50, smoothDisplayCents));
+  const pct = 50 + clamped;
+  meterNeedle.classList.remove("idle");
+  meterNeedle.style.left = pct.toFixed(2) + "%";
+
+  noteNameEl.textContent = latestTarget.dispName;
+  noteOctEl.textContent = latestTarget.dispOct;
+  document.getElementById("targetBanner").textContent = latestTarget.bannerText;
+
+  // 指针和文字共用同一套平滑音分，彻底避免“指针和提示打架”
+  const shownCents = smoothDisplayCents;
+  freqReadoutEl.innerHTML =
+    `实时频率：<b>${latestTarget.stableFreq.toFixed(2)} Hz</b> · 偏差：<b>${shownCents >= 0 ? "+" : ""}${shownCents.toFixed(1)} 音分</b>`;
+
+  const absCents = Math.abs(shownCents);
+  let isConfirmedInTune = false;
+
+  if (absCents <= IN_TUNE_CENTS) {
+    if (inTuneStartTime === 0) inTuneStartTime = now;
+    const heldMs = now - inTuneStartTime;
+    isConfirmedInTune = heldMs >= IN_TUNE_HOLD_MS;
+
+    tunerStage.classList.toggle("in-tune", isConfirmedInTune);
+    tunerStage.classList.toggle("near-tune", !isConfirmedInTune);
+    statusPill.className = "status-pill ok";
+    statusPill.textContent = isConfirmedInTune ? "✓ 音准完美！" : "◎ 接近完美 · 保持延音...";
+  } else {
+    inTuneStartTime = 0;
+    tunerStage.classList.remove("in-tune", "near-tune");
+    if (shownCents < -IN_TUNE_CENTS) {
+      statusPill.className = "status-pill flat";
+      statusPill.textContent = shownCents < -30 ? "♭ 偏低较多 · 请拧紧琴弦" : "♭ 略偏低 · 微微拧紧";
+    } else {
+      statusPill.className = "status-pill sharp";
+      statusPill.textContent = shownCents > 30 ? "♯ 偏高较多 · 请放松琴弦" : "♯ 略偏高 · 微微放松";
+    }
+  }
+
+  if (activeStrings.length > 0 && latestTarget.stringIdx >= 0) {
+    // 只有稳定确认准音才点亮绿标；若明显跑音（>5 音分）自动撤销旧绿标
+    let tunedState = null;
+    if (isConfirmedInTune) tunedState = true;
+    else if (absCents > 5) tunedState = false;
+    highlightActiveString(latestTarget.stringIdx, tunedState);
+  }
+}
+
+function loop(now) {
+  if (!isListening || !analyser) return;
+  const dt = Math.min(60, Math.max(4, now - lastFrameTime));
+  lastFrameTime = now;
+
+  if (now - lastDetectTick >= DETECT_INTERVAL_MS) {
+    lastDetectTick = now;
+    processAudioFrame(now);
+  }
+  renderSmoothUI(now, dt);
 
   rafId = requestAnimationFrame(loop);
 }
 
-function updateTunerUI(freq) {
-  let targetFreq = 0;
-  let dispName = "";
-  let dispOct = "";
-  let bannerText = "";
-
-  if (activeStrings.length === 0) {
-    // 十二平均律自动模式
-    const midiFloat = freqToMidi(freq, A4);
-    const nearestMidi = Math.round(midiFloat);
-    targetFreq = midiToFreq(nearestMidi, A4);
-    const parts = midiToNoteParts(nearestMidi);
-    dispName = parts.name;
-    dispOct = String(parts.oct);
-    bannerText = `十二平均律 · 目标 ${parts.full} (${targetFreq.toFixed(2)} Hz)`;
-  } else {
-    // 预设或自定义弦位模式
-    let idx = selectedStringIdx;
-    if (!lockManual) {
-      // 自动寻找距离当前频率音分最接近的一根弦
-      let minAbsCents = Infinity;
-      activeStrings.forEach((s, i) => {
-        const c = Math.abs(centsBetween(freq, getStringTargetFreq(s)));
-        if (c < minAbsCents) { minAbsCents = c; idx = i; }
-      });
-      selectedStringIdx = idx;
-    }
-    const targetStr = activeStrings[idx];
-    targetFreq = getStringTargetFreq(targetStr);
-    const num = activeStrings.length - idx;
-    const lbl = getStringDisplayLabel(targetStr);
-    if (targetStr.customHz) {
-      dispName = parseFloat(targetStr.customHz).toFixed(1);
-      dispOct = "Hz";
-    } else {
-      const m = targetStr.note.match(/^([A-G]#?)(-?\d)$/) || ["", lbl, ""];
-      dispName = m[1];
-      dispOct = m[2];
-    }
-    bannerText = `第 ${num} 弦 · 目标 ${lbl} (${targetFreq.toFixed(2)} Hz)`;
-  }
-
-  const rawCents = centsBetween(freq, targetFreq);
-  // 指针平滑阻尼
-  smoothCents = smoothCents * 0.55 + rawCents * 0.45;
-  const clamped = Math.max(-50, Math.min(50, smoothCents));
-  const pct = 50 + clamped; // -50 -> 0%, 0 -> 50%, +50 -> 100%
-
-  const isInTune = Math.abs(rawCents) <= 2.5;
-  tunerStage.classList.toggle("in-tune", isInTune);
-  meterNeedle.classList.remove("idle");
-  meterNeedle.style.left = pct.toFixed(1) + "%";
-
-  noteNameEl.textContent = dispName;
-  noteOctEl.textContent = dispOct;
-  document.getElementById("targetBanner").textContent = bannerText;
-  freqReadoutEl.innerHTML = `实时频率：<b>${freq.toFixed(2)} Hz</b> · 偏差：<b>${rawCents >= 0 ? "+" : ""}${rawCents.toFixed(1)} 音分</b>`;
-
-  if (isInTune) {
-    statusPill.className = "status-pill ok";
-    statusPill.textContent = "✓ 音准完美！";
-  } else if (rawCents < -2.5) {
-    statusPill.className = "status-pill flat";
-    statusPill.textContent = rawCents < -30 ? "♭ 偏低较多 · 请拧紧琴弦" : "♭ 略偏低 · 微微拧紧";
-  } else {
-    statusPill.className = "status-pill sharp";
-    statusPill.textContent = rawCents > 30 ? "♯ 偏高较多 · 请放松琴弦" : "♯ 略偏高 · 微微放松";
-  }
-
-  if (activeStrings.length > 0) {
-    highlightActiveString(selectedStringIdx, isInTune);
-  }
-}
-
 /* ================= 初始化 ================= */
+updateGateLabel();
 setA4(A4);
 rebuildPresetSelect();
 renderCustomEditor();
