@@ -22,13 +22,63 @@ body{
   font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
   background:var(--bg);color:var(--ink);line-height:1.6;
   min-height:100vh;padding:36px 20px 60px;
+  position:relative;overflow-x:hidden;
 }
-.container{max-width:1060px;margin:0 auto}
+
+/* 背景层与遮罩层 */
+.bg-layer{
+  position:fixed;inset:-20px;z-index:-2;
+  background-size:cover;background-position:center;background-repeat:no-repeat;
+  transition:filter .25s ease, opacity .3s ease;
+  pointer-events:none;
+}
+.bg-overlay{
+  position:fixed;inset:0;z-index:-1;
+  background:rgba(0,0,0,0);
+  transition:background .25s ease;
+  pointer-events:none;
+}
+
+/* 有自定义背景时的毛玻璃与浅色文字适配 */
+body.has-bg .clock,
+body.has-bg .date-info,
+body.has-bg .cat-title{
+  color:#ffffff;
+  text-shadow:0 2px 12px rgba(0,0,0,.38);
+}
+body.has-bg .cat-head{
+  border-bottom-color:rgba(255,255,255,.25);
+}
+body.has-bg .eng-btn{
+  background:rgba(255,255,255,.78);
+  backdrop-filter:blur(10px);
+  -webkit-backdrop-filter:blur(10px);
+  border-color:rgba(255,255,255,.35);
+  color:#2c2825;
+}
+body.has-bg .eng-btn.active{
+  background:var(--accent);color:#fff;border-color:var(--accent);
+}
+body.has-bg .search-box,
+body.has-bg .card,
+body.has-bg .tool-btn{
+  background:rgba(255,255,255,.82);
+  backdrop-filter:blur(14px);
+  -webkit-backdrop-filter:blur(14px);
+  border-color:rgba(255,255,255,.45);
+  box-shadow:0 8px 32px rgba(0,0,0,.12);
+}
+body.has-bg .card:hover{
+  background:rgba(255,255,255,.94);
+}
+body.has-bg .tool-btn{color:#2c2825}
+
+.container{max-width:1060px;margin:0 auto;position:relative;z-index:1}
 
 /* 顶部时间与问候 */
 .header{text-align:center;margin-bottom:32px}
-.clock{font-size:42px;font-weight:700;letter-spacing:2px;font-variant-numeric:tabular-nums}
-.date-info{font-size:14px;color:var(--ink-soft);margin-top:4px}
+.clock{font-size:48px;font-weight:700;letter-spacing:2px;font-variant-numeric:tabular-nums;line-height:1.15}
+.date-info{font-size:14px;color:var(--ink-soft);margin-top:6px}
 
 /* 搜索框 */
 .search-wrap{max-width:640px;margin:0 auto 40px}
@@ -39,19 +89,34 @@ body{
 }
 .eng-btn.active{background:var(--accent);color:#fff;border-color:var(--accent)}
 .search-box{
-  display:flex;align-items:center;background:var(--card);
+  display:flex;align-items:center;gap:6px;background:var(--card);
   border:1px solid var(--line);border-radius:999px;padding:6px 8px 6px 20px;
   box-shadow:var(--shadow);transition:.2s;
 }
 .search-box:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 .search-box input{
-  flex:1;border:none;outline:none;font-size:15px;background:transparent;color:var(--ink);
+  flex:1;min-width:0;border:none;outline:none;font-size:15px;background:transparent;color:var(--ink);
 }
-.search-box button{
+.voice-btn{
+  width:38px;height:38px;border-radius:50%;border:none;flex:none;
+  background:transparent;color:var(--ink-soft);cursor:pointer;
+  display:grid;place-items:center;transition:.2s;position:relative;
+}
+.voice-btn:hover{background:var(--accent-soft);color:var(--accent)}
+.voice-btn.listening{
+  background:#e5484d;color:#fff;
+  animation:pulse-ring 1.3s cubic-bezier(0.24,0,0.38,1) infinite;
+}
+@keyframes pulse-ring{
+  0%{box-shadow:0 0 0 0 rgba(229,72,77,.55)}
+  70%{box-shadow:0 0 0 10px rgba(229,72,77,0)}
+  100%{box-shadow:0 0 0 0 rgba(229,72,77,0)}
+}
+.search-submit{
   padding:10px 24px;border-radius:999px;border:none;background:var(--accent);
-  color:#fff;font-size:14px;cursor:pointer;transition:.2s;
+  color:#fff;font-size:14px;cursor:pointer;transition:.2s;flex:none;
 }
-.search-box button:hover{background:var(--accent-deep)}
+.search-submit:hover{background:var(--accent-deep)}
 
 /* 分类与卡片 */
 .cat-section{margin-bottom:34px}
@@ -96,28 +161,60 @@ body{
 
 /* 弹窗 */
 .modal{
-  position:fixed;inset:0;background:rgba(30,24,20,.5);display:none;
+  position:fixed;inset:0;background:rgba(30,24,20,.52);display:none;
   align-items:center;justify-content:center;padding:20px;z-index:100;
+  backdrop-filter:blur(4px);
 }
 .modal.open{display:flex}
 .modal-box{
-  background:var(--card);width:100%;max-width:420px;border-radius:var(--radius);
-  padding:26px;box-shadow:0 20px 60px rgba(0,0,0,.2);
+  background:var(--card);width:100%;max-width:440px;border-radius:var(--radius);
+  padding:26px;box-shadow:0 20px 60px rgba(0,0,0,.25);color:var(--ink);
+  max-height:90vh;overflow-y:auto;
 }
 .modal-box h3{margin-bottom:16px;font-size:18px}
-.field{margin-bottom:12px}
-.field label{display:block;font-size:13px;color:var(--ink-soft);margin-bottom:4px}
-.field input,.field select{
+.field{margin-bottom:14px}
+.field label{display:flex;justify-content:space-between;font-size:13px;color:var(--ink-soft);margin-bottom:5px}
+.field input[type="text"],
+.field input[type="url"],
+.field input[type="password"],
+.field select{
   width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;
-  font-size:14px;outline:none;background:#fff;
+  font-size:14px;outline:none;background:#fff;color:var(--ink);
 }
 .field input:focus{border-color:var(--accent)}
+.field input[type="range"]{width:100%;accent-color:var(--accent);cursor:pointer}
 .modal-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
-.btn-primary{padding:9px 20px;border-radius:999px;border:none;background:var(--accent);color:#fff;cursor:pointer}
-.btn-ghost{padding:9px 18px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink-soft);cursor:pointer}
+.btn-primary{padding:9px 20px;border-radius:999px;border:none;background:var(--accent);color:#fff;cursor:pointer;font-size:14px}
+.btn-primary:hover{background:var(--accent-deep)}
+.btn-ghost{padding:9px 18px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink-soft);cursor:pointer;font-size:14px}
+.btn-ghost:hover{border-color:var(--ink-soft);color:var(--ink)}
+
+/* 背景预设卡片 */
+.bg-presets{
+  display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:6px;
+}
+.preset-item{
+  height:44px;border-radius:10px;border:2px solid transparent;cursor:pointer;
+  font-size:11px;display:grid;place-items:center;color:#fff;font-weight:600;
+  text-shadow:0 1px 4px rgba(0,0,0,.45);transition:.2s;overflow:hidden;
+}
+.preset-item:hover{transform:scale(1.04)}
+.preset-item.active{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.preset-default{background:#f7f5f0;color:var(--ink);text-shadow:none;border:1px solid var(--line)}
+.url-row{display:flex;gap:8px}
+.url-row input{flex:1}
+.upload-label{
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  width:100%;padding:10px;border:1.5px dashed var(--line);border-radius:10px;
+  color:var(--ink-soft);font-size:13px;cursor:pointer;transition:.2s;
+}
+.upload-label:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
 </style>
 </head>
 <body>
+
+<div class="bg-layer" id="bgLayer"></div>
+<div class="bg-overlay" id="bgOverlay"></div>
 
 <div class="container">
   <header class="header">
@@ -129,7 +226,14 @@ body{
     <div class="engines" id="engines"></div>
     <form class="search-box" id="searchForm">
       <input type="text" id="searchInput" placeholder="输入关键词搜索..." autocomplete="off" autofocus>
-      <button type="submit">搜索</button>
+      <button type="button" class="voice-btn" id="voiceBtn" title="语音搜索">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+          <line x1="12" y1="19" x2="12" y2="22"/>
+        </svg>
+      </button>
+      <button type="submit" class="search-submit">搜索</button>
     </form>
   </div>
 
@@ -137,7 +241,8 @@ body{
 
   <div class="toolbar">
     <button class="tool-btn" id="openAddBtn">+ 添加快捷网址</button>
-    <button class="tool-btn" id="resetBtn">恢复默认配置</button>
+    <button class="tool-btn" id="openBgBtn">🎨 更换背景</button>
+    <button class="tool-btn" id="resetBtn">↻ 刷新云端同步</button>
   </div>
 </div>
 
@@ -174,6 +279,55 @@ body{
   </div>
 </div>
 
+<!-- 背景设置弹窗 -->
+<div class="modal" id="bgModal">
+  <div class="modal-box">
+    <h3>自定义背景</h3>
+
+    <div class="field">
+      <label>快捷预设</label>
+      <div class="bg-presets" id="bgPresets">
+        <button type="button" class="preset-item preset-default" data-type="none">默认米白</button>
+        <button type="button" class="preset-item" data-type="bing" style="background:linear-gradient(135deg,#2c5364,#203a43,#0f2027)">必应每日</button>
+        <button type="button" class="preset-item" data-type="gradient" data-val="linear-gradient(135deg,#1e3c72 0%,#2a5298 50%,#4b6cb7 100%)" style="background:linear-gradient(135deg,#1e3c72,#2a5298,#4b6cb7)">深邃夜蓝</button>
+        <button type="button" class="preset-item" data-type="gradient" data-val="linear-gradient(135deg,#373b44 0%,#4286f4 100%)" style="background:linear-gradient(135deg,#373b44,#4286f4)">晴空渐变</button>
+        <button type="button" class="preset-item" data-type="gradient" data-val="linear-gradient(135deg,#134e5e 0%,#71b280 100%)" style="background:linear-gradient(135deg,#134e5e,#71b280)">林间微风</button>
+        <button type="button" class="preset-item" data-type="gradient" data-val="linear-gradient(135deg,#232526 0%,#414345 100%)" style="background:linear-gradient(135deg,#232526,#414345)">极简暗黑</button>
+        <button type="button" class="preset-item" data-type="gradient" data-val="linear-gradient(135deg,#c33764 0%,#1d2671 100%)" style="background:linear-gradient(135deg,#c33764,#1d2671)">日落晚霞</button>
+        <button type="button" class="preset-item" data-type="gradient" data-val="linear-gradient(135deg,#434343 0%,#000000 100%)" style="background:linear-gradient(135deg,#434343,#000000)">纯黑磨砂</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>上传本地图片（支持高清原图）</label>
+      <label class="upload-label" for="bgFileInput">📁 点击选择电脑中的图片</label>
+      <input type="file" id="bgFileInput" accept="image/*" style="display:none">
+    </div>
+
+    <div class="field">
+      <label>或输入网络图片网址 (URL)</label>
+      <div class="url-row">
+        <input type="url" id="bgUrlInput" placeholder="https://example.com/wallpaper.jpg">
+        <button type="button" class="btn-primary" id="applyBgUrlBtn" style="padding:8px 14px">应用</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label><span>背景模糊</span><span id="blurVal">0px</span></label>
+      <input type="range" id="bgBlurRange" min="0" max="20" step="1" value="0">
+    </div>
+
+    <div class="field">
+      <label><span>遮罩暗度（提升文字清晰度）</span><span id="dimVal">20%</span></label>
+      <input type="range" id="bgDimRange" min="0" max="70" step="5" value="20">
+    </div>
+
+    <div class="modal-actions">
+      <button type="button" class="btn-ghost" id="closeBgModalBtn">完成</button>
+    </div>
+  </div>
+</div>
+
 <script>
 const ENGINES = [
   { name: "Bing",   url: "https://www.bing.com/search?q=" },
@@ -187,10 +341,14 @@ const ENGINES = [
 
 const CACHE_KEY = "my_personal_nav_cloud_cache";
 const PWD_KEY = "my_personal_nav_pwd";
-let links = JSON.parse(localStorage.getItem(CACHE_KEY) || "[]");
-let currentEngine = 0;
+const ENGINE_KEY = "my_personal_nav_engine";
+const BG_CFG_KEY = "my_personal_nav_bg_cfg";
 
-/* 时钟 */
+let links = JSON.parse(localStorage.getItem(CACHE_KEY) || "[]");
+let currentEngine = Number(localStorage.getItem(ENGINE_KEY) || 0);
+if (currentEngine >= ENGINES.length) currentEngine = 0;
+
+/* ==================== 时钟 ==================== */
 function updateClock() {
   const now = new Date();
   const p = n => String(n).padStart(2, "0");
@@ -202,8 +360,10 @@ function updateClock() {
 setInterval(updateClock, 1000);
 updateClock();
 
-/* 搜索引擎切换 */
+/* ==================== 搜索引擎切换 ==================== */
 const enginesEl = document.getElementById("engines");
+const searchInput = document.getElementById("searchInput");
+
 function renderEngines() {
   enginesEl.innerHTML = ENGINES.map((e, i) =>
     `<button type="button" class="eng-btn${i===currentEngine?' active':''}" data-i="${i}">${e.name}</button>`
@@ -213,18 +373,229 @@ enginesEl.addEventListener("click", e => {
   const btn = e.target.closest(".eng-btn");
   if (!btn) return;
   currentEngine = Number(btn.dataset.i);
+  localStorage.setItem(ENGINE_KEY, String(currentEngine));
   renderEngines();
-  document.getElementById("searchInput").focus();
+  searchInput.focus();
 });
+
+function executeSearch(q, inSameTabFallback = false) {
+  const query = q.trim();
+  if (!query) return;
+  const targetUrl = ENGINES[currentEngine].url + encodeURIComponent(query);
+  if (inSameTabFallback) {
+    const win = window.open(targetUrl, "_blank");
+    if (!win) window.location.href = targetUrl;
+  } else {
+    window.open(targetUrl, "_blank");
+  }
+}
+
 document.getElementById("searchForm").addEventListener("submit", e => {
   e.preventDefault();
-  const q = document.getElementById("searchInput").value.trim();
-  if (!q) return;
-  window.open(ENGINES[currentEngine].url + encodeURIComponent(q), "_blank");
+  executeSearch(searchInput.value);
 });
 renderEngines();
 
-/* 渲染导航卡片 */
+/* ==================== 语音搜索 (Web Speech API) ==================== */
+const voiceBtn = document.getElementById("voiceBtn");
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recognition = null;
+let isListening = false;
+
+if (SpeechRecognition) {
+  recognition = new SpeechRecognition();
+  recognition.lang = "zh-CN";
+  recognition.interimResults = true;
+  recognition.continuous = false;
+
+  recognition.onstart = () => {
+    isListening = true;
+    voiceBtn.classList.add("listening");
+    searchInput.placeholder = "正在聆听，请说话...";
+  };
+
+  recognition.onresult = event => {
+    let transcript = "";
+    let isFinal = false;
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      transcript += event.results[i][0].transcript;
+      if (event.results[i].isFinal) isFinal = true;
+    }
+    searchInput.value = transcript;
+    if (isFinal && transcript.trim()) {
+      recognition.stop();
+      executeSearch(transcript, true);
+    }
+  };
+
+  recognition.onerror = event => {
+    isListening = false;
+    voiceBtn.classList.remove("listening");
+    searchInput.placeholder = "输入关键词搜索...";
+    if (event.error === "not-allowed") {
+      alert("未获得麦克风权限，请在浏览器地址栏左侧允许麦克风访问。");
+    } else if (event.error !== "no-speech" && event.error !== "aborted") {
+      alert("语音识别出错：" + event.error);
+    }
+  };
+
+  recognition.onend = () => {
+    isListening = false;
+    voiceBtn.classList.remove("listening");
+    searchInput.placeholder = "输入关键词搜索...";
+  };
+
+  voiceBtn.addEventListener("click", () => {
+    if (isListening) {
+      recognition.stop();
+    } else {
+      try {
+        recognition.start();
+      } catch (err) {
+        recognition.stop();
+      }
+    }
+  });
+} else {
+  voiceBtn.title = "当前浏览器不支持语音搜索";
+  voiceBtn.style.opacity = "0.4";
+  voiceBtn.addEventListener("click", () => {
+    alert("当前浏览器不支持语音识别，建议使用 Chrome 或 Edge 浏览器。");
+  });
+}
+
+/* ==================== 自定义背景 (IndexedDB + localStorage) ==================== */
+const bgLayer = document.getElementById("bgLayer");
+const bgOverlay = document.getElementById("bgOverlay");
+const bgModal = document.getElementById("bgModal");
+const bgBlurRange = document.getElementById("bgBlurRange");
+const bgDimRange = document.getElementById("bgDimRange");
+const blurVal = document.getElementById("blurVal");
+const dimVal = document.getElementById("dimVal");
+const bgUrlInput = document.getElementById("bgUrlInput");
+
+const defaultBgCfg = { type: "none", val: "", blur: 0, dim: 20 };
+let bgCfg = Object.assign({}, defaultBgCfg, JSON.parse(localStorage.getItem(BG_CFG_KEY) || "{}"));
+
+function openBgDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open("PersonalNavBgDB", 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("images");
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function saveLocalBgImage(dataUrl) {
+  const db = await openBgDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("images", "readwrite");
+    tx.objectStore("images").put(dataUrl, "wallpaper");
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function loadLocalBgImage() {
+  try {
+    const db = await openBgDB();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction("images", "readonly");
+      const req = tx.objectStore("images").get("wallpaper");
+      req.onsuccess = () => resolve(req.result || "");
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return "";
+  }
+}
+
+async function applyBackground() {
+  localStorage.setItem(BG_CFG_KEY, JSON.stringify(bgCfg));
+  bgBlurRange.value = bgCfg.blur;
+  bgDimRange.value = bgCfg.dim;
+  blurVal.textContent = bgCfg.blur + "px";
+  dimVal.textContent = bgCfg.dim + "%";
+
+  if (bgCfg.type === "none") {
+    document.body.classList.remove("has-bg");
+    bgLayer.style.backgroundImage = "none";
+    bgLayer.style.filter = "none";
+    bgOverlay.style.background = "transparent";
+    return;
+  }
+
+  document.body.classList.add("has-bg");
+  bgLayer.style.filter = bgCfg.blur > 0 ? `blur(${bgCfg.blur}px)` : "none";
+  bgOverlay.style.background = `rgba(0,0,0,${bgCfg.dim / 100})`;
+
+  if (bgCfg.type === "gradient") {
+    bgLayer.style.backgroundImage = bgCfg.val;
+  } else if (bgCfg.type === "bing") {
+    bgLayer.style.backgroundImage = `url("https://bing.biturl.top/?resolution=1920&format=image&index=0&mkt=zh-CN")`;
+  } else if (bgCfg.type === "url") {
+    bgLayer.style.backgroundImage = `url("${bgCfg.val}")`;
+  } else if (bgCfg.type === "local") {
+    const dataUrl = await loadLocalBgImage();
+    if (dataUrl) {
+      bgLayer.style.backgroundImage = `url("${dataUrl}")`;
+    } else {
+      bgCfg.type = "none";
+      applyBackground();
+    }
+  }
+}
+
+document.getElementById("openBgBtn").onclick = () => {
+  if (bgCfg.type === "url") bgUrlInput.value = bgCfg.val;
+  bgModal.classList.add("open");
+};
+document.getElementById("closeBgModalBtn").onclick = () => bgModal.classList.remove("open");
+bgModal.onclick = e => { if (e.target === bgModal) bgModal.classList.remove("open"); };
+
+document.getElementById("bgPresets").addEventListener("click", e => {
+  const item = e.target.closest(".preset-item");
+  if (!item) return;
+  bgCfg.type = item.dataset.type;
+  bgCfg.val = item.dataset.val || "";
+  applyBackground();
+});
+
+document.getElementById("bgFileInput").addEventListener("change", e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = async ev => {
+    await saveLocalBgImage(ev.target.result);
+    bgCfg.type = "local";
+    bgCfg.val = "";
+    applyBackground();
+  };
+  reader.readAsDataURL(file);
+  e.target.value = "";
+});
+
+document.getElementById("applyBgUrlBtn").addEventListener("click", () => {
+  const url = bgUrlInput.value.trim();
+  if (!url) return;
+  bgCfg.type = "url";
+  bgCfg.val = url;
+  applyBackground();
+});
+
+bgBlurRange.addEventListener("input", () => {
+  bgCfg.blur = Number(bgBlurRange.value);
+  applyBackground();
+});
+
+bgDimRange.addEventListener("input", () => {
+  bgCfg.dim = Number(bgDimRange.value);
+  applyBackground();
+});
+
+applyBackground();
+
+/* ==================== 渲染导航卡片 ==================== */
 const navMain = document.getElementById("navMain");
 function renderLinks() {
   if (!links.length) {
@@ -256,9 +627,9 @@ function renderLinks() {
   `).join("");
 }
 
-/* 从 Cloudflare D1 拉取最新书签 */
+/* ==================== 云端同步与管理 ==================== */
 async function syncFromCloud() {
-  renderLinks(); // 先用本地缓存秒开渲染
+  renderLinks();
   try {
     const res = await fetch("/api/links");
     const data = await res.json();
@@ -272,7 +643,6 @@ async function syncFromCloud() {
   }
 }
 
-/* 获取管理口令 */
 function getAdminPwd() {
   let pwd = localStorage.getItem(PWD_KEY) || "";
   if (!pwd) {
@@ -282,7 +652,6 @@ function getAdminPwd() {
   return pwd;
 }
 
-/* 删除云端书签 */
 navMain.addEventListener("click", async e => {
   const del = e.target.closest(".del-btn");
   if (!del) return;
@@ -305,7 +674,6 @@ navMain.addEventListener("click", async e => {
   }
 });
 
-/* 弹窗与新增云端书签 */
 const modal = document.getElementById("addModal");
 document.getElementById("openAddBtn").onclick = () => {
   const fPwd = document.getElementById("fPwd");
@@ -347,10 +715,7 @@ document.getElementById("addForm").onsubmit = async e => {
   }
 };
 
-/* 把底部第二个按钮改为手动刷新同步 */
-const resetBtn = document.getElementById("resetBtn");
-resetBtn.textContent = "↻ 刷新云端同步";
-resetBtn.onclick = () => syncFromCloud();
+document.getElementById("resetBtn").onclick = () => syncFromCloud();
 
 syncFromCloud();
 </script>
