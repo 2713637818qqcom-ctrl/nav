@@ -221,7 +221,7 @@ document.getElementById("searchForm").addEventListener("submit", e => {
   e.preventDefault();
   const q = document.getElementById("searchInput").value.trim();
   if (!q) return;
-  window.open(ENGINES[currentEngine].url + encodeURIComponent(q), "_blank");
+  window.open(ENGINES[currentEngine].url + encodeURIComponent(q), "_blank", "noopener,noreferrer");
 });
 renderEngines();
 
